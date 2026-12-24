@@ -1,0 +1,43 @@
+{
+  "name": "codecontext-vscode",
+  "displayName": "CodeContext",
+  "description": "See why code is the way it is (Git history of a function) and what breaks if you change it.",
+  "version": "0.2.0",
+  "publisher": "benchachourb",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codecontext.inspectFile",
+        "title": "CodeContext: Inspect Current File"
+      },
+      {
+        "command": "codecontext.inspectSymbol",
+        "title": "CodeContext: Inspect Symbol Under Cursor"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "codecontext.inspectSymbol",
+        "key": "ctrl+alt+c",
+        "mac": "cmd+alt+c",
+        "when": "editorTextFocus"
+      }
+    ]
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/benchachourb/codecontext.git",
+    "directory": "vscode-extension"
+  },
+  "scripts": {
+    "vscode:prepublish": "node copy-engine.mjs"
+  }
+}

@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+*.vsix
+vscode-extension/engine/
+vscode-extension/LICENSE

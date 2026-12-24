@@ -1,0 +1,24 @@
+{
+  "name": "codecontext",
+  "version": "0.2.0",
+  "description": "Why the code is like this (Git history of a function) and what breaks if you change it (who depends on it).",
+  "type": "module",
+  "bin": {
+    "codecontext": "./src/cli.mjs"
+  },
+  "scripts": {
+    "start": "node ./src/cli.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "files": [
+    "src"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/benchachourb/codecontext.git"
+  }
+}
