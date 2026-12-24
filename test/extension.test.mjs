@@ -21,7 +21,7 @@ test("the command opens a panel with the report of the symbol under the cursor",
       activeTextEditor: { selection: {}, document: { uri, getWordRangeAtPosition: () => ({}), getText: () => "findImpact" } },
       withProgress: (_, run) => run(),
       showErrorMessage: (message) => errors.push(message),
-      createWebviewPanel: (_, title) => (panels.push({ title, webview: {} }), panels.at(-1)),
+      createWebviewPanel: (_, title) => (panels.push({ title, webview: {}, onDidDispose() {}, reveal() {} }), panels.at(-1)),
     },
   };
   const load = Module._load;
@@ -34,7 +34,10 @@ test("the command opens a panel with the report of the symbol under the cursor",
   await commands["codecontext.inspectSymbol"]();
   assert.deepEqual(errors, []);
   assert.equal(panels[0].title, "CodeContext: findImpact");
-  assert.match(panels[0].webview.html, /src\/cli\.mjs/);
+  assert.match(panels[0].webview.html, /command:codecontext\.openFile\?[^"]*src%2Fcli\.mjs/);
+  await commands["codecontext.inspectFile"]();
+  assert.equal(panels.length, 1);
+  assert.equal(panels[0].title, "CodeContext: impact.mjs");
 });
 
 test("the panel escapes text that comes from the project", () => {

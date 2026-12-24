@@ -6,9 +6,9 @@ Before you change a function, know **why it is written that way** and **what bre
 
 قبل أن تعدّل دالة، اعرف **لماذا كُتبت هكذا** و**ماذا سينكسر**. أداة سطر أوامر وإضافة لـ VS Code، لـ JavaScript و TypeScript و Python.
 
-![The panel on a function from Zod](docs/panel.png)
+![The panel in VS Code, on a function from Zod](docs/panel.png)
 
-*A real function from [Zod](https://github.com/colinhacks/zod): three fixes, each with its reason.*
+*A real function from [Zod](https://github.com/colinhacks/zod): the reason for each fix, and the 162 files that depend on it.*
 
 ## Use it
 
@@ -30,12 +30,12 @@ It needs Node 20.11 or later and Git. It has no dependencies, and nothing leaves
 
 ### In VS Code
 
-Put the cursor on a function and press `Ctrl+Alt+C` (`Cmd+Alt+C` on macOS). To install it from this repository:
+Put the cursor on a function and press `Ctrl+Alt+C` (`Cmd+Alt+C` on macOS). Click a file in the panel to open it. To install it from this repository:
 
 ```bash
 cd vscode-extension
 npx @vscode/vsce package
-code --install-extension codecontext-vscode-0.2.0.vsix
+code --install-extension codecontext-vscode-0.3.0.vsix
 ```
 
 ## What it shows

@@ -24,6 +24,34 @@ function runEngine({ filePath, rootDir, symbol }) {
   });
 }
 
+// One panel, updated on each run. Its links open files of the project it was made for.
+let panel = null;
+let panelRoot = null;
+
+function showReport(title, rootDir, html) {
+  if (!panel) {
+    panel = vscode.window.createWebviewPanel(
+      "codecontextReport",
+      title,
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { enableScripts: false, enableCommandUris: ["codecontext.openFile"] }
+    );
+    panel.onDidDispose(() => (panel = null));
+  }
+  panelRoot = rootDir;
+  panel.title = title;
+  panel.webview.html = html;
+  panel.reveal(undefined, true);
+}
+
+async function openFile(file, line) {
+  const position = new vscode.Position(line - 1, 0);
+  await vscode.window.showTextDocument(vscode.Uri.file(path.join(panelRoot, file)), {
+    viewColumn: vscode.ViewColumn.One,
+    selection: new vscode.Range(position, position),
+  });
+}
+
 async function inspect(withSymbol) {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.document.uri.scheme !== "file") {
@@ -41,13 +69,7 @@ async function inspect(withSymbol) {
       { location: vscode.ProgressLocation.Window, title: "CodeContext" },
       () => runEngine({ filePath, rootDir, symbol })
     );
-    const panel = vscode.window.createWebviewPanel(
-      "codecontextReport",
-      `CodeContext: ${symbol ?? path.basename(filePath)}`,
-      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-      { enableScripts: false }
-    );
-    panel.webview.html = renderReport(report);
+    showReport(`CodeContext: ${symbol ?? path.basename(filePath)}`, rootDir, renderReport(report));
   } catch (error) {
     vscode.window.showErrorMessage(`CodeContext: ${error.message}`);
   }
@@ -56,7 +78,8 @@ async function inspect(withSymbol) {
 function activate(context) {
   context.subscriptions.push(
     vscode.commands.registerCommand("codecontext.inspectFile", () => inspect(false)),
-    vscode.commands.registerCommand("codecontext.inspectSymbol", () => inspect(true))
+    vscode.commands.registerCommand("codecontext.inspectSymbol", () => inspect(true)),
+    vscode.commands.registerCommand("codecontext.openFile", openFile)
   );
 }
 

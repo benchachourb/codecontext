@@ -1,6 +1,6 @@
 {
   "name": "codecontext",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Why the code is like this (Git history of a function) and what breaks if you change it (who depends on it).",
   "type": "module",
   "bin": {
