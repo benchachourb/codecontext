@@ -63,4 +63,4 @@ npm test
 cd vscode-extension && npx @vscode/vsce package   # build the extension
 ```
 
-Pushing a tag such as `v0.3.0` builds the extension and publishes it as a release.
+To publish a version, change it in `vscode-extension/package.json`, then run the **Release** workflow from the Actions tab.

@@ -1,7 +1,5 @@
 name: Release
-on:
-  push:
-    tags: ['v*']
+on: workflow_dispatch
 permissions:
   contents: write
 jobs:
@@ -14,7 +12,9 @@ jobs:
       - run: npm test
       - run: npx -y @vscode/vsce package
         working-directory: vscode-extension
-      - run: gh release create "$GITHUB_REF_NAME" vscode-extension/*.vsix --title "$GITHUB_REF_NAME" --notes "$NOTES"
+      - run: |
+          TAG="v$(node -p "require('./vscode-extension/package.json').version")"
+          gh release create "$TAG" vscode-extension/*.vsix --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES"
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
