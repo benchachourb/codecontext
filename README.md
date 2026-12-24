@@ -30,13 +30,9 @@ It needs Node 20.11 or later and Git. It has no dependencies, and nothing leaves
 
 ### In VS Code
 
-Put the cursor on a function and press `Ctrl+Alt+C` (`Cmd+Alt+C` on macOS). Click a file in the panel to open it. To install it from this repository:
-
-```bash
-cd vscode-extension
-npx @vscode/vsce package
-code --install-extension codecontext-vscode-0.3.0.vsix
-```
+1. Download the `.vsix` file from the [latest release](https://github.com/benchachourb/codecontext/releases/latest).
+2. In the Extensions view, choose `...` then **Install from VSIX**, and pick the file.
+3. Put the cursor on a function and press `Ctrl+Alt+C` (`Cmd+Alt+C` on macOS). Click a file in the panel to open it.
 
 ## What it shows
 
@@ -64,4 +60,7 @@ The import list of each file is cached in `~/.cache/codecontext` and read again 
 
 ```bash
 npm test
+cd vscode-extension && npx @vscode/vsce package   # build the extension
 ```
+
+Pushing a tag such as `v0.3.0` builds the extension and publishes it as a release.

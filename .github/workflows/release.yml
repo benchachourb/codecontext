@@ -1,0 +1,23 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - run: npx -y @vscode/vsce package
+        working-directory: vscode-extension
+      - run: gh release create "$GITHUB_REF_NAME" vscode-extension/*.vsix --title "$GITHUB_REF_NAME" --notes "$NOTES"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            Download the `.vsix` file below. In VS Code, open the Extensions view, choose `...` then **Install from VSIX**, and pick the file.
+
+            Then put the cursor on a function and press `Ctrl+Alt+C` (`Cmd+Alt+C` on macOS).
