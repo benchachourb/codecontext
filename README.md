@@ -30,9 +30,9 @@ It needs Node 20.11 or later and Git. It has no dependencies, and nothing leaves
 
 ### In VS Code
 
-1. Download the `.vsix` file from the [latest release](https://github.com/benchachourb/codecontext/releases/latest).
-2. In the Extensions view, choose `...` then **Install from VSIX**, and pick the file.
-3. Put the cursor on a function and press `Ctrl+Alt+C` (`Cmd+Alt+C` on macOS). Click a file in the panel to open it.
+Install [CodeContext: Why & Impact](https://marketplace.visualstudio.com/items?itemName=benchachourb.codecontext-vscode) from the Marketplace, or search for that name in the Extensions view.
+
+Put the cursor on a function and press `Ctrl+Alt+C` (`Cmd+Alt+C` on macOS). Click a file in the panel to open it.
 
 ## What it shows
 
