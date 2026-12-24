@@ -1,8 +1,8 @@
 {
   "name": "codecontext-vscode",
-  "displayName": "CodeContext",
+  "displayName": "CodeContext: Why & Impact",
   "description": "See why code is the way it is (Git history of a function) and what breaks if you change it.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "benchachourb",
   "engines": {
     "vscode": "^1.85.0"
@@ -39,5 +39,20 @@
   },
   "scripts": {
     "vscode:prepublish": "node copy-engine.mjs"
+  },
+  "icon": "icon.png",
+  "keywords": [
+    "git",
+    "git history",
+    "impact analysis",
+    "dependencies",
+    "refactoring"
+  ],
+  "galleryBanner": {
+    "color": "#1f45b8",
+    "theme": "dark"
+  },
+  "bugs": {
+    "url": "https://github.com/benchachourb/codecontext/issues"
   }
 }
