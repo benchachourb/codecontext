@@ -117,3 +117,49 @@ test("JSX tags are not read as regex literals", (t) => {
   });
   assert.deepEqual(importersOf(root, "src/log.js"), ["src/a.tsx", "src/b.tsx"]);
 });
+
+test("aliases written in an extended config resolve from that config's folder", (t) => {
+  const root = project(t, {
+    "tsconfig.json": '{ "extends": "./config/base" }',
+    "config/base.json": '{ "compilerOptions": { "paths": { "@/*": ["../src/*"] } } }',
+    "src/log.ts": "",
+    "src/a.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
+});
+
+test("extends chains, arrays, packages and overrides", (t) => {
+  const root = project(t, {
+    "tsconfig.json": '{ "extends": ["shared", "@org/cfg/strict.json", "./mid.json"] }',
+    "node_modules/shared/tsconfig.json": '{ "compilerOptions": { "paths": { "@/*": ["../../wrong/*"] } } }',
+    "node_modules/@org/cfg/strict.json": '{ "compilerOptions": { "baseUrl": "../../../src" } }',
+    "mid.json": '{ "extends": "./configs/paths.json" }',
+    "configs/paths.json": '{ "compilerOptions": { "paths": { "~/*": ["lib/*"] } } }',
+    "src/lib/log.ts": "",
+    "src/a.ts": 'import x from "~/log";',
+    "src/b.ts": 'import x from "lib/log";',
+    "src/c.ts": 'import x from "@/lib/log";', // replaced by the later "paths"
+  });
+  assert.deepEqual(importersOf(root, "src/lib/log.ts"), ["src/a.ts", "src/b.ts"]);
+});
+
+test("a package config behind exports, and ${configDir}", (t) => {
+  const root = project(t, {
+    "tsconfig.json": '{ "extends": "@org/cfg" }',
+    "node_modules/@org/cfg/package.json": '{ "name": "@org/cfg", "exports": { ".": "./base.json" } }',
+    "node_modules/@org/cfg/base.json": '{ "compilerOptions": { "paths": { "@/*": ["${configDir}/src/*"] } } }',
+    "src/log.ts": "",
+    "src/a.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
+});
+
+test("a missing or circular base keeps the config's own aliases", (t) => {
+  const root = project(t, {
+    "tsconfig.json": '{ "extends": ["./gone.json", "./loop.json"], "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }',
+    "loop.json": '{ "extends": "./tsconfig.json" }',
+    "src/log.ts": "",
+    "src/a.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
+});
