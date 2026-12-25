@@ -163,3 +163,45 @@ test("a missing or circular base keeps the config's own aliases", (t) => {
   });
   assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
 });
+
+test("aliases of a referenced project resolve, as in the Vite templates", (t) => {
+  const root = project(t, {
+    "tsconfig.json": '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }] }',
+    "tsconfig.app.json": '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } }, "include": ["src"] }',
+    "tsconfig.node.json": '{ "include": ["vite.config.ts"] }',
+    "src/log.ts": "",
+    "src/a.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
+});
+
+test("each referenced project uses its own aliases", (t) => {
+  const own = '{ "compilerOptions": { "paths": { "@/*": ["${configDir}/src/*"] } } }';
+  const root = project(t, {
+    "tsconfig.json": '{ "files": [], "references": [{ "path": "packages/a" }, { "path": "packages/b" }, { "path": "gone" }] }',
+    "packages/a/tsconfig.json": '{ "extends": "../../base.json" }',
+    "packages/b/tsconfig.json": '{ "extends": "../../base.json", "references": [{ "path": "../a" }] }',
+    "base.json": own,
+    "packages/a/src/log.ts": "",
+    "packages/a/src/x.ts": 'import x from "@/log";',
+    "packages/b/src/log.ts": "",
+    "packages/b/src/y.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "packages/a/src/log.ts"), ["packages/a/src/x.ts"]);
+  assert.deepEqual(importersOf(root, "packages/b/src/log.ts"), ["packages/b/src/y.ts"]);
+});
+
+test("include and exclude decide which config a file belongs to", (t) => {
+  const paths = (dir) => `"compilerOptions": { "paths": { "@/*": ["./${dir}/*"] } }`;
+  const root = project(t, {
+    "tsconfig.json": '{ "files": [], "references": [{ "path": "./app.json" }, { "path": "./spec.json" }] }',
+    "app.json": `{ ${paths("src")}, "include": ["src/**/*.ts"], "exclude": ["src/**/*.spec.ts"] }`,
+    "spec.json": `{ ${paths("mocks")}, "include": ["src/**/*.spec.ts"] }`,
+    "src/log.ts": "",
+    "mocks/log.ts": "",
+    "src/a.ts": 'import x from "@/log";',
+    "src/deep/b.spec.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
+  assert.deepEqual(findImpact("mocks/log.ts", { rootDir: root }).tests, ["src/deep/b.spec.ts"]);
+});

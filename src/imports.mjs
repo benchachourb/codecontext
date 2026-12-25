@@ -140,8 +140,8 @@ function findBaseConfig(specifier, fromDir) {
 }
 
 /**
- * baseUrl and paths after following "extends", each with the folder of the config
- * that wrote it. A later base overrides an earlier one, the config itself wins.
+ * The settings that matter here, after following "extends", each with the folder of
+ * the config that wrote it. A later base overrides an earlier one, the config itself wins.
  */
 function readOptions(file, chain = new Set()) {
   const config = readConfig(file);
@@ -151,37 +151,98 @@ function readOptions(file, chain = new Set()) {
   for (const specifier of [config.extends ?? []].flat()) {
     try {
       const base = findBaseConfig(specifier, dir);
-      if (base && !chain.has(base)) Object.assign(options, readOptions(base, chain));
+      if (base && !chain.has(base)) {
+        // "references" belong to the config that lists them and are not inherited.
+        const { references, ...inherited } = readOptions(base, chain);
+        Object.assign(options, inherited);
+      }
     } catch {
       // an unreadable base must not hide what this config says itself
     }
   }
   chain.delete(file);
   const { baseUrl, paths } = config.compilerOptions ?? {};
-  if (baseUrl != null) options.baseUrl = { value: baseUrl, dir };
-  if (paths != null) options.paths = { value: paths, dir };
+  for (const [key, value] of Object.entries({ baseUrl, paths, files: config.files, include: config.include, exclude: config.exclude })) {
+    if (value != null) options[key] = { value, dir };
+  }
+  options.references = { value: config.references ?? [], dir };
   return options;
 }
 
-/** Reads baseUrl/paths from tsconfig.json or jsconfig.json and the configs they extend. */
+const toPosix = (file) => file.split(path.sep).join("/");
+
+/** An "include" or "exclude" entry: a file, a folder, or a pattern with *, ** and ?. */
+function globRegex(pattern) {
+  const source = toPosix(pattern).replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) =>
+    token === "**/" ? "(?:.*/)?" : token === "**" ? ".*" : token === "*" ? "[^/]*" : token === "?" ? "[^/]" : `\\${token}`,
+  );
+  return new RegExp(`^${source}(?:/.*)?$`);
+}
+
+/** The aliases of one config, and which files it is in charge of. */
+function toScope(configFile, options) {
+  const dir = path.dirname(configFile);
+  // "${configDir}" means this project's folder, even when a base config writes it.
+  const expand = (value) => value.replace("${configDir}", () => dir);
+  const { baseUrl, paths, files, include, exclude } = options;
+  const resolveAll = (entry) => entry?.value.map((value) => path.resolve(entry.dir, expand(value)));
+  const listed = new Set(resolveAll(files));
+  // Without "files" or "include", a config takes everything under its own folder.
+  const included = (resolveAll(include) ?? (files ? [] : [dir])).map(globRegex);
+  const excluded = (resolveAll(exclude) ?? []).map(globRegex);
+  const baseDir = baseUrl && path.resolve(baseUrl.dir, expand(baseUrl.value));
+  return {
+    dir,
+    covers: (file) => {
+      if (listed.has(file)) return true;
+      const name = toPosix(file);
+      return included.some((r) => r.test(name)) && !excluded.some((r) => r.test(name));
+    },
+    base: baseDir ?? paths?.dir ?? dir,
+    paths: Object.fromEntries(Object.entries(paths?.value ?? {}).map(([key, targets]) => [key, targets.map(expand)])),
+    hasBaseUrl: baseUrl != null,
+  };
+}
+
+/** A config and every project it references; the config itself comes first. */
+function readScopes(file, seen = new Set()) {
+  seen.add(file);
+  const options = readOptions(file);
+  const scopes = [toScope(file, options)];
+  const { value, dir } = options.references;
+  for (const reference of value) {
+    try {
+      let next = path.resolve(dir, reference.path);
+      if (!isFile(next)) next = path.join(next, "tsconfig.json");
+      if (!seen.has(next)) scopes.push(...readScopes(next, seen));
+    } catch {
+      // a missing or broken project must not hide the others
+    }
+  }
+  return scopes;
+}
+
+/**
+ * Reads baseUrl/paths from tsconfig.json or jsconfig.json, the configs they extend
+ * and the projects they reference. The first entry is the project's own config.
+ */
 export function loadAliases(rootDir) {
   for (const name of ["tsconfig.json", "jsconfig.json"]) {
     try {
-      const { baseUrl, paths } = readOptions(path.join(rootDir, name));
-      // "${configDir}" means the project's own folder, even when a base config writes it.
-      const expand = (value) => value.replace("${configDir}", () => path.resolve(rootDir));
-      const baseDir = baseUrl && path.resolve(baseUrl.dir, expand(baseUrl.value));
-      const entries = Object.entries(paths?.value ?? {}).map(([key, targets]) => [key, targets.map(expand)]);
-      return {
-        base: baseDir ?? paths?.dir ?? path.resolve(rootDir),
-        paths: Object.fromEntries(entries),
-        hasBaseUrl: baseUrl != null,
-      };
+      return readScopes(path.resolve(rootDir, name));
     } catch {
       // missing or unreadable config: try the next one
     }
   }
   return null;
+}
+
+/** The configs to try for a file: the nearest ones that include it, then the project's own. */
+function scopesFor(file, scopes) {
+  const nearest = (list) => [...list].sort((a, b) => b.dir.length - a.dir.length);
+  let found = nearest(scopes.filter((s) => s.covers(file)));
+  if (!found.length) found = nearest(scopes.filter((s) => file.startsWith(s.dir + path.sep)));
+  return new Set([...found, scopes[0]]);
 }
 
 function resolveJsPath(base, files) {
@@ -196,10 +257,8 @@ function resolveJsPath(base, files) {
   return candidates.find((c) => files.has(c));
 }
 
-function resolveJs(specifier, fromFile, files, aliases) {
-  if (/^\.\.?(\/|$)/.test(specifier)) return resolveJsPath(path.resolve(path.dirname(fromFile), specifier), files);
-  if (!aliases) return undefined;
-  for (const [pattern, targets] of Object.entries(aliases.paths)) {
+function resolveAlias(specifier, files, { base, paths, hasBaseUrl }) {
+  for (const [pattern, targets] of Object.entries(paths)) {
     const [prefix, suffix] = pattern.split("*");
     const matches =
       suffix === undefined
@@ -208,11 +267,21 @@ function resolveJs(specifier, fromFile, files, aliases) {
     if (!matches) continue;
     const middle = suffix === undefined ? "" : specifier.slice(prefix.length, specifier.length - suffix.length);
     for (const target of targets) {
-      const hit = resolveJsPath(path.resolve(aliases.base, target.replace("*", middle)), files);
+      const hit = resolveJsPath(path.resolve(base, target.replace("*", middle)), files);
       if (hit) return hit;
     }
   }
-  return aliases.hasBaseUrl ? resolveJsPath(path.resolve(aliases.base, specifier), files) : undefined;
+  return hasBaseUrl ? resolveJsPath(path.resolve(base, specifier), files) : undefined;
+}
+
+function resolveJs(specifier, fromFile, files, aliases) {
+  if (/^\.\.?(\/|$)/.test(specifier)) return resolveJsPath(path.resolve(path.dirname(fromFile), specifier), files);
+  if (!aliases) return undefined;
+  for (const scope of scopesFor(fromFile, aliases)) {
+    const hit = resolveAlias(specifier, files, scope);
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 function resolvePy({ level, parts }, fromFile, files, rootDir) {
