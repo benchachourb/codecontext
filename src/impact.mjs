@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { extractSpecifiers, loadAliases, resolveSpecifiers } from "./imports.mjs";
+import { extractSpecifiers, loadAliases, loadPackages, resolveSpecifiers } from "./imports.mjs";
 
 const EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx", ".py"]);
 const IGNORED_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", "__pycache__", ".venv", "venv"]);
@@ -27,7 +27,7 @@ export function findImpact(targetFile, { rootDir = process.cwd(), symbol = null,
   const root = path.resolve(rootDir);
   const target = path.resolve(root, targetFile);
   const files = walkFiles(root);
-  const context = { files: new Set(files), rootDir: root, aliases: loadAliases(root) };
+  const context = { files: new Set(files), rootDir: root, aliases: loadAliases(root), packages: loadPackages(root) };
   const rel = (file) => toPosix(path.relative(root, file));
 
   // Who imports each file.

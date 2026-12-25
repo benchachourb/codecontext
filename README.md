@@ -54,7 +54,7 @@ The import list of each file is cached in `~/.cache/codecontext` and read again 
 
 - The reason is only as good as the commit messages. It does not read pull request discussions.
 - Risk is about the file, not the single function. A test that reaches a file may not check the part you change.
-- It does not follow package names inside a monorepo, or paths built at run time such as `import(name)`.
+- It does not follow paths built at run time such as `import(name)`.
 
 ## Develop
 

@@ -205,3 +205,39 @@ test("include and exclude decide which config a file belongs to", (t) => {
   assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
   assert.deepEqual(findImpact("mocks/log.ts", { rootDir: root }).tests, ["src/deep/b.spec.ts"]);
 });
+
+test("monorepo package names resolve to their source files", (t) => {
+  const root = project(t, {
+    "package.json": '{ "workspaces": ["packages/*", "!packages/off"] }',
+    "packages/core/package.json": JSON.stringify({
+      name: "@org/core",
+      exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" }, "./*": "./src/*.ts" },
+    }),
+    "packages/core/src/index.ts": "",
+    "packages/core/src/log.ts": "",
+    "packages/plain/package.json": '{ "name": "plain", "main": "dist/main.js" }',
+    "packages/plain/src/main.ts": "",
+    "packages/off/package.json": '{ "name": "off" }',
+    "packages/off/index.js": "",
+    "examples/react/package.json": '{ "name": "react" }',
+    "examples/react/index.js": "",
+    "app/a.ts": 'import x from "@org/core";',
+    "app/b.ts": 'import x from "@org/core/log";',
+    "app/c.ts": 'import x from "plain"; import y from "off"; import z from "react";',
+  });
+  assert.deepEqual(importersOf(root, "packages/core/src/index.ts"), ["app/a.ts"]);
+  assert.deepEqual(importersOf(root, "packages/core/src/log.ts"), ["app/b.ts"]);
+  assert.deepEqual(importersOf(root, "packages/plain/src/main.ts"), ["app/c.ts"]);
+  assert.deepEqual(importersOf(root, "packages/off/index.js"), []);
+  assert.deepEqual(importersOf(root, "examples/react/index.js"), []);
+});
+
+test("pnpm workspaces are read", (t) => {
+  const root = project(t, {
+    "pnpm-workspace.yaml": "packages:\n  # libraries\n  - 'libs/*'  # all\n",
+    "libs/ui/package.json": '{ "name": "ui" }',
+    "libs/ui/index.ts": "",
+    "app/a.ts": 'import x from "ui";',
+  });
+  assert.deepEqual(importersOf(root, "libs/ui/index.ts"), ["app/a.ts"]);
+});
