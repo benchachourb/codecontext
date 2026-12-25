@@ -2,6 +2,7 @@
  * Extracts import specifiers from source code and resolves them to project files.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 const JS_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
@@ -98,19 +99,84 @@ export function pySpecifiers(code) {
   return found;
 }
 
-/** Reads baseUrl/paths from tsconfig.json or jsconfig.json ("extends" is not followed). */
+const isFile = (file) => fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+
+/** tsconfig allows comments and trailing commas, which JSON.parse does not. */
+function readConfig(file) {
+  const tokens = tokenize(fs.readFileSync(file, "utf8"));
+  // Rebuild as strict JSON: comments are already gone, drop trailing commas.
+  const json = tokens
+    .filter((t, i) => !(t.value === "," && /^[}\]]$/.test(tokens[i + 1]?.value)))
+    .map((t) => (t.type === "string" ? `"${t.value}"` : t.value))
+    .join("");
+  return JSON.parse(json);
+}
+
+/** The file an "extends" entry names: a path, or a config shipped in a package. */
+function findBaseConfig(specifier, fromDir) {
+  if (/^\.\.?(\/|$)/.test(specifier) || path.isAbsolute(specifier)) {
+    const file = path.resolve(fromDir, specifier);
+    return [file, `${file}.json`].find(isFile);
+  }
+  try {
+    // Follows the package's "exports".
+    const hit = createRequire(path.join(fromDir, "tsconfig.json")).resolve(specifier);
+    if (hit.endsWith(".json") && path.basename(hit) !== "package.json") return hit;
+  } catch {
+    // not resolvable as a module: look in node_modules by hand
+  }
+  for (let dir = fromDir; ; dir = path.dirname(dir)) {
+    const target = path.join(dir, "node_modules", specifier);
+    let named;
+    try {
+      named = JSON.parse(fs.readFileSync(path.join(target, "package.json"), "utf8")).tsconfig;
+    } catch {
+      // not a package folder
+    }
+    const candidates = [target, `${target}.json`, path.join(target, named ?? "tsconfig.json")];
+    const hit = candidates.find(isFile);
+    if (hit || dir === path.dirname(dir)) return hit;
+  }
+}
+
+/**
+ * baseUrl and paths after following "extends", each with the folder of the config
+ * that wrote it. A later base overrides an earlier one, the config itself wins.
+ */
+function readOptions(file, chain = new Set()) {
+  const config = readConfig(file);
+  const dir = path.dirname(file);
+  const options = {};
+  chain.add(file);
+  for (const specifier of [config.extends ?? []].flat()) {
+    try {
+      const base = findBaseConfig(specifier, dir);
+      if (base && !chain.has(base)) Object.assign(options, readOptions(base, chain));
+    } catch {
+      // an unreadable base must not hide what this config says itself
+    }
+  }
+  chain.delete(file);
+  const { baseUrl, paths } = config.compilerOptions ?? {};
+  if (baseUrl != null) options.baseUrl = { value: baseUrl, dir };
+  if (paths != null) options.paths = { value: paths, dir };
+  return options;
+}
+
+/** Reads baseUrl/paths from tsconfig.json or jsconfig.json and the configs they extend. */
 export function loadAliases(rootDir) {
   for (const name of ["tsconfig.json", "jsconfig.json"]) {
     try {
-      const tokens = tokenize(fs.readFileSync(path.join(rootDir, name), "utf8"));
-      // Rebuild as strict JSON: comments are already gone, drop trailing commas.
-      const json = tokens
-        .filter((t, i) => !(t.value === "," && /^[}\]]$/.test(tokens[i + 1]?.value)))
-        .map((t) => (t.type === "string" ? `"${t.value}"` : t.value))
-        .join("");
-      const { baseUrl, paths = {} } = JSON.parse(json).compilerOptions ?? {};
-      const base = path.resolve(rootDir, baseUrl ?? ".");
-      return { base, paths, hasBaseUrl: baseUrl != null };
+      const { baseUrl, paths } = readOptions(path.join(rootDir, name));
+      // "${configDir}" means the project's own folder, even when a base config writes it.
+      const expand = (value) => value.replace("${configDir}", () => path.resolve(rootDir));
+      const baseDir = baseUrl && path.resolve(baseUrl.dir, expand(baseUrl.value));
+      const entries = Object.entries(paths?.value ?? {}).map(([key, targets]) => [key, targets.map(expand)]);
+      return {
+        base: baseDir ?? paths?.dir ?? path.resolve(rootDir),
+        paths: Object.fromEntries(entries),
+        hasBaseUrl: baseUrl != null,
+      };
     } catch {
       // missing or unreadable config: try the next one
     }
