@@ -2,7 +2,7 @@
   "name": "codecontext-vscode",
   "displayName": "CodeContext: Why & Impact",
   "description": "See why code is the way it is (Git history of a function) and what breaks if you change it.",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "benchachourb",
   "engines": {
     "vscode": "^1.85.0"

@@ -163,3 +163,81 @@ test("a missing or circular base keeps the config's own aliases", (t) => {
   });
   assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
 });
+
+test("aliases of a referenced project resolve, as in the Vite templates", (t) => {
+  const root = project(t, {
+    "tsconfig.json": '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }] }',
+    "tsconfig.app.json": '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } }, "include": ["src"] }',
+    "tsconfig.node.json": '{ "include": ["vite.config.ts"] }',
+    "src/log.ts": "",
+    "src/a.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
+});
+
+test("each referenced project uses its own aliases", (t) => {
+  const own = '{ "compilerOptions": { "paths": { "@/*": ["${configDir}/src/*"] } } }';
+  const root = project(t, {
+    "tsconfig.json": '{ "files": [], "references": [{ "path": "packages/a" }, { "path": "packages/b" }, { "path": "gone" }] }',
+    "packages/a/tsconfig.json": '{ "extends": "../../base.json" }',
+    "packages/b/tsconfig.json": '{ "extends": "../../base.json", "references": [{ "path": "../a" }] }',
+    "base.json": own,
+    "packages/a/src/log.ts": "",
+    "packages/a/src/x.ts": 'import x from "@/log";',
+    "packages/b/src/log.ts": "",
+    "packages/b/src/y.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "packages/a/src/log.ts"), ["packages/a/src/x.ts"]);
+  assert.deepEqual(importersOf(root, "packages/b/src/log.ts"), ["packages/b/src/y.ts"]);
+});
+
+test("include and exclude decide which config a file belongs to", (t) => {
+  const paths = (dir) => `"compilerOptions": { "paths": { "@/*": ["./${dir}/*"] } }`;
+  const root = project(t, {
+    "tsconfig.json": '{ "files": [], "references": [{ "path": "./app.json" }, { "path": "./spec.json" }] }',
+    "app.json": `{ ${paths("src")}, "include": ["src/**/*.ts"], "exclude": ["src/**/*.spec.ts"] }`,
+    "spec.json": `{ ${paths("mocks")}, "include": ["src/**/*.spec.ts"] }`,
+    "src/log.ts": "",
+    "mocks/log.ts": "",
+    "src/a.ts": 'import x from "@/log";',
+    "src/deep/b.spec.ts": 'import x from "@/log";',
+  });
+  assert.deepEqual(importersOf(root, "src/log.ts"), ["src/a.ts"]);
+  assert.deepEqual(findImpact("mocks/log.ts", { rootDir: root }).tests, ["src/deep/b.spec.ts"]);
+});
+
+test("monorepo package names resolve to their source files", (t) => {
+  const root = project(t, {
+    "package.json": '{ "workspaces": ["packages/*", "!packages/off"] }',
+    "packages/core/package.json": JSON.stringify({
+      name: "@org/core",
+      exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" }, "./*": "./src/*.ts" },
+    }),
+    "packages/core/src/index.ts": "",
+    "packages/core/src/log.ts": "",
+    "packages/plain/package.json": '{ "name": "plain", "main": "dist/main.js" }',
+    "packages/plain/src/main.ts": "",
+    "packages/off/package.json": '{ "name": "off" }',
+    "packages/off/index.js": "",
+    "examples/react/package.json": '{ "name": "react" }',
+    "examples/react/index.js": "",
+    "app/a.ts": 'import x from "@org/core";',
+    "app/b.ts": 'import x from "@org/core/log";',
+    "app/c.ts": 'import x from "plain"; import y from "off"; import z from "react";',
+  });
+  assert.deepEqual(importersOf(root, "packages/core/src/index.ts"), ["app/a.ts"]);
+  assert.deepEqual(importersOf(root, "packages/core/src/log.ts"), ["app/b.ts"]);
+  assert.deepEqual(importersOf(root, "packages/plain/src/main.ts"), ["app/c.ts"]);
+  assert.deepEqual(importersOf(root, "packages/off/index.js"), []);
+  assert.deepEqual(importersOf(root, "examples/react/index.js"), []);
+});
+
+test("pnpm workspaces are read", (t) => {
+  const root = project(t, {
+    "pnpm-workspace.yaml": "packages:\n  # libraries\n  - 'libs/*'  # all\n",
+    "libs/ui/package.json": '{ "name": "ui" }',
+    "libs/ui/index.ts": "",
+    "app/a.ts": 'import x from "ui";',
+  });
+  assert.deepEqual(importersOf(root, "libs/ui/index.ts"), ["app/a.ts"]);
+});
